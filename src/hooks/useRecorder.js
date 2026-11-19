@@ -12,11 +12,10 @@ const WORKLET_URL = `${import.meta.env.BASE_URL}pcm-recorder-worklet.js`;
  * start-of-recording "dead zone" where the first ~1.3s of speech was lost (which produced
  * garbled transcriptions on mobile). The mic indicator stays on during a practice session.
  *
- * Returns: { isRecording, volume(0..1), error, start(), stop()->Blob|null, cancel() }
+ * Returns: { isRecording, error, start(), stop()->Blob|null, cancel(), getLevel()->0..1 }
  */
 export const useRecorder = () => {
     const [isRecording, setIsRecording] = useState(false);
-    const [volume, setVolume] = useState(0);
     const [error, setError] = useState(null);
 
     const ctxRef = useRef(null);
@@ -24,7 +23,7 @@ export const useRecorder = () => {
     const sourceRef = useRef(null);
     const workletRef = useRef(null);
     const analyserRef = useRef(null);
-    const rafRef = useRef(null);
+    const levelBufRef = useRef(null);
     const buffersRef = useRef([]);
     const lengthRef = useRef(0);
     const capturingRef = useRef(false); // are we collecting worklet chunks right now?
@@ -34,31 +33,18 @@ export const useRecorder = () => {
     const chunkCountRef = useRef(0);
     const firstChunkTsRef = useRef(0);
 
-    const stopMeter = useCallback(() => {
-        if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-        }
-        setVolume(0);
-    }, []);
-
-    const meter = useCallback(() => {
-        const loop = () => {
-            const analyser = analyserRef.current;
-            if (!analyser) return;
-            const data = new Uint8Array(analyser.frequencyBinCount);
-            analyser.getByteFrequencyData(data);
-            let sum = 0;
-            for (let i = 0; i < data.length; i++) sum += data[i];
-            setVolume(Math.min(1, sum / data.length / 100));
-            rafRef.current = requestAnimationFrame(loop);
-        };
-        loop();
+    // Live mic level for a meter to poll from its own animation loop, so it never triggers a
+    // React render (the old per-frame level state re-rendered the whole app 60 times a second).
+    const getLevel = useCallback(() => {
+        const analyser = analyserRef.current;
+        if (!analyser) return 0;
+        if (levelBufRef.current?.length !== analyser.fftSize) levelBufRef.current = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(levelBufRef.current);
+        return levelFromSamples(levelBufRef.current);
     }, []);
 
     // Fully release the mic + audio graph. Only on unmount, or to rebuild a dead graph.
     const releaseAll = useCallback(() => {
-        stopMeter();
         capturingRef.current = false;
         fedRef.current = false;
         if (workletRef.current) {
@@ -78,7 +64,7 @@ export const useRecorder = () => {
             streamRef.current.getTracks().forEach((t) => t.stop());
             streamRef.current = null;
         }
-    }, [stopMeter]);
+    }, []);
 
     // Ensure a live mic stream + graph exist. Acquires the mic only when missing/dead, so
     // repeat recordings reuse the hot stream (instant, no dead zone).
@@ -102,8 +88,7 @@ export const useRecorder = () => {
 
         const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 64;
-        analyser.smoothingTimeConstant = 0.8;
+        analyser.fftSize = 1024; // ~21 ms window at 48 kHz: responsive without flicker
         const worklet = new AudioWorkletNode(ctx, 'pcm-recorder');
         worklet.port.onmessage = (e) => {
             if (!capturingRef.current) return; // ignore between recordings
@@ -146,7 +131,6 @@ export const useRecorder = () => {
                 fedRef.current = true;
             }
             setIsRecording(true);
-            meter();
             log('recorder', 'start:armed', { ctxState: ctx.state });
         } catch (err) {
             console.error('[useRecorder] start failed:', err);
@@ -155,7 +139,7 @@ export const useRecorder = () => {
             releaseAll();
             setIsRecording(false);
         }
-    }, [ensureGraph, meter, releaseAll]);
+    }, [ensureGraph, releaseAll]);
 
     const finish = useCallback(
         async (encode) => {
@@ -168,7 +152,6 @@ export const useRecorder = () => {
                 try { sourceRef.current.disconnect(workletRef.current); } catch { /* already disconnected */ }
                 fedRef.current = false;
             }
-            stopMeter();
             setIsRecording(false);
 
             const buffers = buffersRef.current;
@@ -196,7 +179,7 @@ export const useRecorder = () => {
             log('recorder', 'encoded', { bytes: blob?.size, type: blob?.type });
             return blob;
         },
-        [isRecording, stopMeter]
+        [isRecording]
     );
 
     const stop = useCallback(() => finish(true), [finish]);
@@ -213,5 +196,18 @@ export const useRecorder = () => {
         };
     }, [releaseAll]);
 
-    return { isRecording, volume, error, start, stop, cancel };
+    return { isRecording, error, start, stop, cancel, getLevel };
 };
+
+// dBFS range mapped onto 0..1, calibrated on real recordings from this app: room silence sits
+// around -56 dB and a spoken word peaks around -19 dB.
+const FLOOR_DB = -55;
+const CEIL_DB = -15;
+
+/** RMS loudness of a block of samples as 0..1 on a dB scale (so quiet speech still registers). */
+export function levelFromSamples(samples) {
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    const db = 10 * Math.log10(sum / samples.length + 1e-12);
+    return Math.min(1, Math.max(0, (db - FLOOR_DB) / (CEIL_DB - FLOOR_DB)));
+}

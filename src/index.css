@@ -913,3 +913,23 @@ td {
     margin-top: 0.75rem;
     margin-right: 0.5rem;
 }
+
+/* --- Listening state + voice meter --- */
+.card-stage {
+    width: 100%;
+}
+
+/* Steady glow while the mic is live; the voice meter carries the level. Declared after the hover
+   rule (equal specificity) so it wins while listening. */
+.card-stage.listening .flashcard-inner .flashcard-front,
+.card-stage.listening .flashcard-inner .flashcard-back {
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 0 28px rgba(56, 189, 248, 0.28), var(--glass-shadow);
+}
+
+.voice-meter {
+    display: block;
+    width: 100%;
+    height: 40px;
+    margin-top: 0.75rem;
+}

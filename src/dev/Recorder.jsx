@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useRecorder } from '../hooks/useRecorder';
+import { VoiceMeter } from '../components/VoiceMeter';
 import manifest from '../../dev_tools/audio_testing/manifest.json';
 import words from '../data/words.json';
 
@@ -141,9 +142,7 @@ export const Recorder = () => {
                     <div style={{ fontSize: '1.75rem', color: '#38bdf8' }}>{manifest.phonetic?.[slug]}</div>
                     <div style={{ fontSize: '3.5rem', fontWeight: 800 }}>{manifest.words[slug]}</div>
                     <p style={{ opacity: 0.5, fontSize: '0.8rem' }}>{LEGEND}</p>
-                    <div style={{ height: 6, background: '#1e293b', borderRadius: 3, margin: '1.5rem 0' }}>
-                        <div style={{ height: '100%', width: `${rec.volume * 100}%`, background: '#f87171', borderRadius: 3 }} />
-                    </div>
+                    <VoiceMeter active={rec.isRecording} getLevel={rec.getLevel} />
                     <p>{rec.isRecording ? '● Recording…' : clip ? 'Take ready: save, mark off, or redo' : 'Ready'}</p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                         {actions.map((a) => <button key={a.key} onClick={a.run}>{a.label}</button>)}

@@ -4,6 +4,7 @@ import { useRecorder } from './hooks/useRecorder';
 import { useLearnerProfile } from './hooks/useLearnerProfile';
 import { Flashcard } from './components/Flashcard';
 import { RecordButton } from './components/RecordButton';
+import { VoiceMeter } from './components/VoiceMeter';
 import { Feedback } from './components/Feedback';
 import { effectiveStatus } from './utils/feedback';
 import { Eye, Ban, RotateCcw, ArrowLeftRight } from 'lucide-react';
@@ -243,19 +244,16 @@ function App() {
         Current Mode: <strong>{currentMode.toUpperCase()}</strong>
       </div>
 
-      <div style={{ position: 'relative', width: '100%' }}>
-        <div style={{
-          filter: `drop-shadow(0 0 ${recorder.volume * 30}px rgba(56, 189, 248, ${0.4 + recorder.volume * 0.6}))`,
-          transition: 'filter 0.1s ease-out'
-        }}>
-          <Flashcard
-            key={currentWord.id}
-            word={currentWord}
-            knownWords={knownWords}
-            attempted={!!feedback}
-            profileExcerpt={profile.profileExcerpt}
-          />
-        </div>
+      {/* The card glows steadily while the mic is live; the meter below shows the voice level. */}
+      <div className={`card-stage${recorder.isRecording ? ' listening' : ''}`}>
+        <Flashcard
+          key={currentWord.id}
+          word={currentWord}
+          knownWords={knownWords}
+          attempted={!!feedback}
+          profileExcerpt={profile.profileExcerpt}
+        />
+        {currentMode === 'recall' && <VoiceMeter active={recorder.isRecording} getLevel={recorder.getLevel} />}
       </div>
 
       <div className="controls">
