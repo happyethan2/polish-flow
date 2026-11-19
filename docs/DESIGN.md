@@ -74,12 +74,14 @@ without accuracy) → encode WAV → send inline (base64) to the provider.
 **Persistence keys:** `polishFlow_state` (SRS/XP), `polishFlow_attempts` (ring buffer, ~100),
 `polishFlow_wiki` (`{ current, versions[], failuresSinceRevision }`).
 
-**Models** are pinned in one place (`services/aiConfig.js`), by tier: `audio` (verify, critical path),
-`fast` (coach/sentence/classify — low latency, minimal thinking), `smart` (wiki revision —
-`gemini-pro-latest` with **full reasoning enabled**; it's the only reasoning-enabled call because it's a
-fire-and-forget background job where quality beats latency). Change models there only. Note: thinking
-tokens count against `maxOutputTokens`, so reasoning-enabled calls need a large budget (the wiki uses 8k)
-plus an output-structure gate to catch truncation.
+**Models** are pinned in one place (`services/aiConfig.js`), by tier: `audio` (verify, critical path —
+`gemini-4-hydrogen` at low thinking, picked by the model benchmark below),
+`fast` (coach/sentence — low latency, minimal thinking), `smart` (error classification + wiki revision —
+`gemini-4-argon`; the revision runs with **full reasoning enabled** because it's a fire-and-forget
+background job where quality beats latency). Change models there only. "Minimal" thinking maps to each
+tier's lowest supported level (`GEMINI_MIN_THINKING`: Gemini 4 and 3.8 Flash reject `minimal`). Note:
+thinking tokens count against `maxOutputTokens`, so reasoning-enabled calls need a large budget (the
+wiki uses 8k) plus an output-structure gate to catch truncation.
 
 ## 5. Testing
 
@@ -88,7 +90,12 @@ plus an output-structure gate to catch truncation.
 - **Live harness** (`npm run dev` → `?dev=audio`): runs the real `validatePronunciation` against the
   recorded dataset in `dev_tools/audio_testing/recordings` (correct/wrong/english) and shows a
   pass/fail grid. Provider toggle answers "is Gemini still best for our audio?" empirically.
-- **Python parity** (`dev_tools/audio_testing/benchmark_audio.py`): same prompt/format, offline.
+- **Dataset** (`?dev=record`): records `manifest.json` words through the real capture path. Words come in
+  similar-sounding pairs, so each correct clip doubles as a near-miss for its partner (no deliberate
+  mispronouncing needed); attempts that sounded wrong can be saved as `off`.
+- **Model benchmark** (`dev_tools/audio_testing/benchmark_audio.py`, stdlib Python): the app's prompt
+  (extracted from `aiService.js`) × every case × a list of model/thinking configs, repeated to expose
+  flaky verdicts; reports accuracy by case type and p50/p90 latency. This is how the audio model is chosen.
 
 ## 6. Deferred: vocabulary expansion (next phase)
 

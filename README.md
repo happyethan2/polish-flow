@@ -42,13 +42,14 @@ We have built a Python-based pipeline to generate custom vocabulary lists tailor
 `aiService.js` composes prompts and parses results; `aiProvider.js` routes to a provider
 (`providers/geminiProvider.js`, `providers/openaiProvider.js`). Model IDs are pinned per tier in
 `aiConfig.js`:
-- **audio** — pronunciation transcription & verification (critical path, low latency).
-- **fast** — coaching, example sentences, error classification (low latency, minimal thinking).
-- **smart** — LLM-Wiki learner-profile revision (`gemini-pro-latest`, full reasoning — it runs in the
-  background with no latency constraint, so it's the one call where the model is allowed to think).
+- **audio** — pronunciation transcription & verification (critical path, low latency; `gemini-4-hydrogen`
+  at low thinking, chosen with the model benchmark below).
+- **fast** — coaching and example sentences (low latency, minimal thinking).
+- **smart** — error classification and LLM-Wiki learner-profile revision (`gemini-4-argon`; both run in
+  the background with no latency constraint, and the revision is allowed full reasoning).
 
-Gemini IDs use `-latest` aliases so they track the current GA release. Set `VITE_AI_PROVIDER=openai`
-(and `VITE_OPENAI_API_KEY`) to switch providers.
+The fast Gemini ID uses a `-latest` alias so it tracks the current GA release; audio and smart are pinned.
+Set `VITE_AI_PROVIDER=openai` (and `VITE_OPENAI_API_KEY`) to switch providers.
 
 ### 3. Spaced Repetition System (`hooks/useChunker.js`)
 Local-first (`localStorage`). Words move through 6 Leitner buckets (0–5); failing drops a word to
@@ -76,6 +77,12 @@ are always swallowed — they never block input or corrupt SRS/profile state.
 ## 🧪 Testing
 
 - **Unit tests**: `npm test` (Vitest) — SRS transitions, WAV encoding, wiki JSON schema + retry.
-- **Live audio harness**: `npm run dev`, then open **`/?dev=audio`** to run the real pronunciation
-  pipeline against the recorded dataset in `dev_tools/audio_testing/` and compare providers.
+- **Record the dataset**: `npm run dev`, open **`/?dev=record`** in Chrome/Edge and choose
+  `dev_tools/audio_testing/recordings`. It walks the words in `manifest.json` (similar-sounding pairs)
+  through the app's real 16 kHz capture path and saves only missing clips, so sessions can resume.
+- **Model benchmark**: `python dev_tools/audio_testing/benchmark_audio.py` runs the app's exact
+  pronunciation prompt against every clip across several Gemini models/thinking levels, and reports
+  accuracy by case type, run-to-run flakiness and p50/p90 latency (raw results in `results/`).
+- **Live audio harness**: `npm run dev`, then open **`/?dev=audio`** to run the real JS pipeline
+  against the same dataset and compare providers.
 - **Lint**: `npm run lint`.

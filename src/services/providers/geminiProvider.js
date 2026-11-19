@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { MODELS } from '../aiConfig';
+import { MODELS, GEMINI_MIN_THINKING } from '../aiConfig';
 import { blobToBase64 } from '../../utils/blob';
 
 let client = null;
@@ -37,7 +37,13 @@ export const geminiProvider = {
             systemInstruction: system ? { parts: [{ text: system }] } : undefined,
             // Note: deliberately NOT enabling includeThoughts — thought tokens leak into
             // response.text() and corrupt the "HEARD;STATUS;CONF" parse.
-            generationConfig: { maxOutputTokens: maxTokens, temperature, topP: 1, topK: 1 },
+            generationConfig: {
+                maxOutputTokens: maxTokens,
+                temperature,
+                topP: 1,
+                topK: 1,
+                thinkingConfig: { thinkingLevel: GEMINI_MIN_THINKING.audio },
+            },
         });
         const audioPart = {
             inlineData: { data: await blobToBase64(audioBlob), mimeType: audioBlob.type || 'audio/wav' },
@@ -46,7 +52,8 @@ export const geminiProvider = {
         return (await result.response).text().trim();
     },
 
-    // thinking: 'minimal' (default) caps reasoning for latency-bound or high-volume calls —
+    // thinking: 'minimal' (default) caps reasoning at the tier's lowest supported level
+    // (GEMINI_MIN_THINKING) for latency-bound or high-volume calls —
     // thought tokens count against maxOutputTokens, and left on with a small budget they starve
     // the actual answer (verified: 956/1000 tokens spent thinking → truncated output).
     // 'default' leaves the model's native dynamic thinking on; callers must pair it with a
@@ -58,7 +65,7 @@ export const geminiProvider = {
             generationConfig: {
                 maxOutputTokens: maxTokens,
                 temperature,
-                ...(thinking === 'minimal' ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}),
+                ...(thinking === 'minimal' ? { thinkingConfig: { thinkingLevel: GEMINI_MIN_THINKING[tier] || 'minimal' } } : {}),
                 ...(json ? { responseMimeType: 'application/json' } : {}),
             },
         });

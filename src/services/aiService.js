@@ -45,7 +45,9 @@ export const aiService = {
             system: TRANSCRIBER_SYSTEM,
             prompt,
             audioBlob,
-            maxTokens: 400,
+            // Thinking tokens count against this; Hydrogen at low thinking used up to ~400, and
+            // a truncated reply parses as INCORRECT.
+            maxTokens: 1024,
             temperature: 0.6,
         });
 
