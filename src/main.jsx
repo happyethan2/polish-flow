@@ -9,12 +9,14 @@ initLogger()
 
 const root = createRoot(document.getElementById('root'))
 
-// Dev-only audio pipeline harness: open the app with ?dev=audio.
-// Dynamically imported so the test harness + dataset never ship in the normal bundle.
-if (new URLSearchParams(window.location.search).get('dev') === 'audio') {
-  import('./dev/AudioHarness.jsx').then(({ AudioHarness }) => {
-    root.render(createElement(StrictMode, null, createElement(AudioHarness)))
-  })
+// Dev-only pages (npm run dev): ?dev=audio runs the pipeline harness, ?dev=record records the
+// test dataset. Gated on DEV so neither page nor the recordings ever ship in the production build.
+const dev = new URLSearchParams(window.location.search).get('dev')
+const renderDev = (Page) => root.render(createElement(StrictMode, null, createElement(Page)))
+if (import.meta.env.DEV && dev === 'audio') {
+  import('./dev/AudioHarness.jsx').then(({ AudioHarness }) => renderDev(AudioHarness))
+} else if (import.meta.env.DEV && dev === 'record') {
+  import('./dev/Recorder.jsx').then(({ Recorder }) => renderDev(Recorder))
 } else {
   root.render(<StrictMode><App /></StrictMode>)
 }

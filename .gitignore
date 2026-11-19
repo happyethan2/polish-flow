@@ -22,6 +22,9 @@ dist-ssr
 *.sln
 *.sw?
 
+# Benchmark run outputs (dev_tools/audio_testing/benchmark_audio.py)
+dev_tools/audio_testing/results/
+
 # Environment Variables
 .env
 

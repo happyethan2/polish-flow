@@ -14,7 +14,7 @@ const wavUrls = import.meta.glob('../../dev_tools/audio_testing/recordings/*/*.w
 });
 
 // case name -> whether the pipeline SHOULD mark it correct
-const EXPECTED = { correct: true, wrong: false, english: false };
+const EXPECTED = { correct: true, off: false, wrong: false, english: false };
 
 function buildCases() {
     const words = manifest.words || {};
@@ -27,6 +27,13 @@ function buildCases() {
         const target = words[folder];
         if (!target) continue;
         cases.push({ key: `${folder}/${caseName}`, folder, caseName, target, url, expected: EXPECTED[caseName] });
+    }
+    // Near-misses: each word's correct clip graded against its similar-sounding partner (should fail).
+    for (const pair of manifest.pairs || []) {
+        for (const [x, y] of [pair, [...pair].reverse()]) {
+            const url = wavUrls[`../../dev_tools/audio_testing/recordings/${x}/correct.wav`];
+            if (url && words[y]) cases.push({ key: `${x}/correct → ${y}`, folder: x, caseName: 'pair', target: words[y], url, expected: false });
+        }
     }
     return cases.sort((a, b) => a.key.localeCompare(b.key));
 }
@@ -70,7 +77,8 @@ export const AudioHarness = () => {
             <h1 style={{ marginBottom: '0.25rem' }}>🎧 Audio Pipeline Harness</h1>
             <p style={{ opacity: 0.7, marginTop: 0 }}>
                 Runs the real <code>validatePronunciation</code> pipeline against the recorded dataset.
-                <code>correct</code> should pass; <code>wrong</code> and <code>english</code> should fail.
+                <code>correct</code> should pass; <code>off</code>, <code>wrong</code>, <code>english</code> and
+                near-miss pairs should fail. For the full multi-model comparison use <code>benchmark_audio.py</code>.
             </p>
 
             <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', margin: '1rem 0' }}>
